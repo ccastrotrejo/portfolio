@@ -207,6 +207,8 @@ export function AsciiLab() {
           {ANIMALS[config.animal].controls.map(numeric)}
         </Section>
 
+        <Section title="Flock">{SPEC_GROUPS.flock.map(({ key }) => numeric(key))}</Section>
+
         <Section title="Path">
           {select('path', 'Path', SWIM_PATHS)}
           {SPEC_GROUPS.path.map(({ key }) => numeric(key))}

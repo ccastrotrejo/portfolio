@@ -132,8 +132,12 @@ export class CellGrid {
   /** Extra fade for the shape being drawn; see `shape()`. */
   private shapeFade = 0
   private config: AsciiConfig
-  /** Loop time, 0..1. */
-  readonly t: number
+  /** Loop time, 0..1, for the instance being drawn. */
+  t: number
+  /** Where the instance being drawn sits; models draw around the origin and this moves them. */
+  private offset: Vec = { x: 0, y: 0 }
+  /** Extra fade for the instance being drawn. */
+  private instanceFade = 0
 
   constructor(config: AsciiConfig, t: number) {
     this.config = config
@@ -154,6 +158,13 @@ export class CellGrid {
     this.steps = Math.max(1, Math.round((2.4 * config.frameCount) / config.fps))
   }
 
+  /** Draw the following calls as one instance: shifted by `offset`, at loop time `t`, faded by `fade`. */
+  setInstance(t: number, offset: Vec, fade: number) {
+    this.t = t
+    this.offset = offset
+    this.instanceFade = fade
+  }
+
   get theme() {
     return this.config.theme
   }
@@ -172,9 +183,10 @@ export class CellGrid {
     return { x: p.x + (u * c - v * s) * p.span, y: p.y + (u * s + v * c) * p.span }
   }
 
+  /** Cell under a model-space point (before the instance offset). */
   private cellIndex(x: number, y: number) {
-    const c = Math.floor((x + this.aspect / 2) / this.cellW)
-    const r = Math.floor((y + 0.5) / this.cellH)
+    const c = Math.floor((x + this.offset.x + this.aspect / 2) / this.cellW)
+    const r = Math.floor((y + this.offset.y + 0.5) / this.cellH)
     if (c < 0 || r < 0 || c >= this.cols || r >= this.rows) return -1
     return r * this.cols + c
   }
@@ -187,7 +199,8 @@ export class CellGrid {
 
   /** Blend toward the background by f (0 colour → 1 background), after the global fade. */
   private fade(r: number, g: number, b: number, f: number) {
-    const base = this.config.fade + (1 - this.config.fade) * this.shapeFade
+    const outer = this.config.fade + (1 - this.config.fade) * this.instanceFade
+    const base = outer + (1 - outer) * this.shapeFade
     const k = clamp(base + (1 - base) * f, 0, 1)
     const [br, bg, bb] = this.background
     return pack(r + (br - r) * k, g + (bg - g) * k, b + (bb - b) * k)
@@ -206,7 +219,8 @@ export class CellGrid {
     }
   }
 
-  private drawShape(p: Pose, reach: number, sample: Sampler, light: number, tilt: number) {
+  private drawShape(pose: Pose, reach: number, sample: Sampler, light: number, tilt: number) {
+    const p = { ...pose, x: pose.x + this.offset.x, y: pose.y + this.offset.y }
     const { cols, rows, cellW, cellH, aspect, ink, t } = this
     const { shimmer, sparkle, solidity } = this.config
     const hc = Math.cos(p.heading)

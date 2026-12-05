@@ -67,7 +67,20 @@ describe('ascii animals', () => {
     })
   }
 
-  it('moves between frames', () => {
+  it('draws a flock of separate, staggered instances that still loops', () => {
+    for (const animal of animals) {
+      const one = normalizeConfig({ ...base(animal), bodyLength: 0.4 })
+      const flock = normalizeConfig({ ...one, count: 4, spread: 1, seed: 7 })
+      const inked = (config: AsciiConfig) => {
+        const frame = renderFrame(config, 0)
+        return frame.glyphs.filter((g, i) => g !== ' ' || frame.fill[i] >= 0).length
+      }
+      expect(inked(flock)).toBeGreaterThan(inked(one) * 1.5)
+      expect(renderFrame(flock, flock.frameCount)).toEqual(renderFrame(flock, 0))
+    }
+  })
+
+    it('moves between frames', () => {
     for (const animal of animals) {
       const config = normalizeConfig(base(animal))
       expect(frameText(renderFrame(config, 3))).not.toBe(frameText(renderFrame(config, 0)))

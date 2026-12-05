@@ -51,6 +51,18 @@ export interface AsciiConfig {
   flapAmplitude: number
   flapSpeed: number
   glide: number
+  /** How many of the animal to draw. */
+  count: number
+  /** How far instances scatter from the centre, × canvas height. */
+  spread: number
+  /** How much smaller the smallest instance can be. */
+  sizeVariance: number
+  /** How far out of step instances move: 0 in unison → 1 fully staggered. */
+  desync: number
+  /** How much smaller (farther) instances fade toward the background. */
+  depthFade: number
+  /** Rerolls instance positions, sizes and timing. */
+  seed: number
 }
 
 export type NumericKey = {
@@ -115,6 +127,12 @@ export const DEFAULT_CONFIG: AsciiConfig = {
   flapAmplitude: 0.78,
   flapSpeed: 2,
   glide: 0.3,
+  count: 1,
+  spread: 0.6,
+  sizeVariance: 0.35,
+  desync: 1,
+  depthFade: 0.4,
+  seed: 1,
 }
 
 const spec = (
@@ -151,6 +169,14 @@ export const SPEC_GROUPS = {
     spec('drift', 'Drift', 0, 0.4, 0.01, 'path size'),
     spec('laps', 'Laps', 1, 3, 1, 'path cycles per loop'),
     spec('heading', 'Heading', -180, 180, 1, 'deg, still path only'),
+  ],
+  flock: [
+    spec('count', 'Count', 1, 12, 1),
+    spec('spread', 'Spread', 0, 1.5, 0.01, '× canvas height'),
+    spec('sizeVariance', 'Size variance', 0, 0.6, 0.01),
+    spec('desync', 'Desync', 0, 1, 0.01, 'unison → staggered'),
+    spec('depthFade', 'Depth fade', 0, 0.8, 0.01, 'smaller ones fade'),
+    spec('seed', 'Seed', 1, 99, 1, 'reroll layout'),
   ],
   animal: [
     spec('bodyLength', 'Body length', 0.3, 1.6, 0.01, '× canvas height'),
