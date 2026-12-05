@@ -8,7 +8,7 @@
  */
 import type { AsciiConfig } from '../config.ts'
 import type { CellGrid, RGB } from '../grid.ts'
-import { TAU, frac } from '../math.ts'
+import { beatAt } from './beat.ts'
 import { pathPose } from './path.ts'
 
 const BACK: RGB = [78, 132, 240]
@@ -23,26 +23,14 @@ function inEllipse(u: number, v: number, cu: number, cv: number, a: number, b: n
   return x * x + y * y <= 1
 }
 
-/**
- * Wing state at loop time `t`: each beat flaps in the first `1 - glide` of its slot
- * and holds the wings open for the rest. `open` is 1 spread → lower folded in;
- * `gliding` eases 0 → 1 → 0 across the hold so nothing jumps.
- */
-function wingState(t: number, config: AsciiConfig) {
-  const u = frac(config.flapSpeed * t)
-  const beat = 1 - config.glide
-  if (u < beat) {
-    const fold = 0.5 - 0.5 * Math.cos((TAU * u) / beat)
-    return { open: 1 - config.flapAmplitude * fold, gliding: 0 }
-  }
-  return { open: 1, gliding: Math.sin((Math.PI * (u - beat)) / config.glide) }
-}
-
 export function bird(config: AsciiConfig, grid: CellGrid) {
   const S = config.bodyLength
   const width = config.bodyWidth
   const tail = config.tailSize
-  const { open, gliding } = wingState(grid.t, config)
+  const beat = beatAt(grid.t, config)
+  // 1 spread → lower as the wings fold in; they sweep back while gliding.
+  const open = 1 - config.flapAmplitude * beat.stroke
+  const gliding = beat.holding
   const head = pathPose(config, grid.t, grid.aspect, S * 0.6 * config.wingSpan)
   const pose = { x: head.position.x, y: head.position.y, heading: head.angle, span: S }
   // Wings sweep further back when gliding or raised.

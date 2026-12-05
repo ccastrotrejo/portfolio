@@ -4,7 +4,7 @@
  * dev-server middleware in scripts/asciiLabPlugin.ts.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ANIMALS, renderFrame, renderFrames } from '../ascii/animals.ts'
+import { ANIMALS, renderFrame, renderFrames, type AnimalControl } from '../ascii/animals.ts'
 import {
   DEFAULT_CONFIG,
   FONT_FAMILIES,
@@ -17,7 +17,6 @@ import {
   sanitizeRamp,
   type AnimalId,
   type AsciiConfig,
-  type NumericKey,
   type NumericSpec,
 } from '../ascii/config.ts'
 import { encodeFrames, styleOf } from '../ascii/format.ts'
@@ -157,9 +156,11 @@ export function AsciiLab() {
     }
   }
 
-  const numeric = (key: NumericKey) => (
-    <NumberControl key={key} spec={getSpec(key)} value={draft[key]} onChange={(value) => update(key, value)} />
-  )
+  const numeric = (control: AnimalControl) => {
+    const [key, label, hint] = typeof control === 'string' ? [control] : control
+    const spec = label ? { ...getSpec(key), label, hint } : getSpec(key)
+    return <NumberControl key={key} spec={spec} value={draft[key]} onChange={(value) => update(key, value)} />
+  }
   const rampFallback = sanitizeRamp(draft.ramp) !== draft.ramp.replace(/\s/g, '')
   const select = <K extends 'variety' | 'path' | 'theme' | 'fontFamily'>(
     key: K,
@@ -190,7 +191,10 @@ export function AsciiLab() {
             <select
               id="ctl-animal"
               value={config.animal}
-              onChange={(e) => update('animal', e.target.value as AnimalId)}
+              onChange={(e) => {
+                const animal = e.target.value as AnimalId
+                setDraft((prev) => ({ ...prev, ...ANIMALS[animal].defaults, animal }))
+              }}
             >
               {Object.entries(ANIMALS).map(([id, model]) => (
                 <option key={id} value={id}>

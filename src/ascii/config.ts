@@ -3,7 +3,8 @@
  * declare their bounds here so the lab sliders and the bounds test share one source.
  */
 
-export type AnimalId = 'koi' | 'bird'
+export const ANIMAL_IDS = ['koi', 'bird', 'butterfly', 'jellyfish', 'turtle'] as const
+export type AnimalId = (typeof ANIMAL_IDS)[number]
 export type SwimPath = 'still' | 'circle' | 'figure8' | 'pass'
 export type Theme = 'dark' | 'light'
 export type KoiVariety = 'kohaku' | 'sanke' | 'showa' | 'ogon' | 'chagoi'
@@ -196,7 +197,7 @@ export function normalizeConfig(input: Partial<AsciiConfig>): AsciiConfig {
     const clamped = Math.min(max, Math.max(min, value))
     config[key] = Number.isInteger(step) ? Math.round(clamped) : clamped
   }
-  config.animal = oneOf(input.animal, ['koi', 'bird'], DEFAULT_CONFIG.animal)
+  config.animal = oneOf(input.animal, ANIMAL_IDS, DEFAULT_CONFIG.animal)
   config.variety = oneOf(input.variety, KOI_VARIETIES, DEFAULT_CONFIG.variety)
   config.path = oneOf(input.path, SWIM_PATHS, DEFAULT_CONFIG.path)
   config.theme = oneOf(input.theme, THEMES, DEFAULT_CONFIG.theme)

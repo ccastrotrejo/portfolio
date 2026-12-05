@@ -22,8 +22,11 @@ export type RGB = [number, number, number]
  * - dark: patches and tips; a tile with a dense, lighter glyph
  * - shimmer: like scale, but brightness rolls across it and it glints more
  * - glass: see-through fins; a faint tile with a full-colour glyph
+ * - body: fuzzy bodies; a tile with a heavy glyph
+ * - lit: lit from within; a deep tile of the colour with a bright glyph
+ * - glow: light without substance; a bare glyph, no tile
  */
-export type InkKind = 'scale' | 'dark' | 'shimmer' | 'glass'
+export type InkKind = 'scale' | 'dark' | 'shimmer' | 'glass' | 'body' | 'lit' | 'glow'
 
 export interface Ink {
   color: RGB
@@ -49,7 +52,7 @@ export interface Pose extends Vec {
   span: number
 }
 
-/** One rendered frame: per cell a glyph (' ' when empty), a glyph colour and an optional tile colour. */
+/** One rendered frame: per cell a glyph (' ' for none), a glyph colour and an optional tile colour. */
 export interface CellFrame {
   cols: number
   rows: number
@@ -62,6 +65,9 @@ export interface CellFrame {
 
 const BACKGROUNDS: Record<AsciiConfig['theme'], RGB> = { dark: [0, 0, 0], light: [246, 243, 236] }
 const DARK_GLYPHS = '#%@'
+const BODY_GLYPHS = '8#@'
+const LIT_GLYPHS = '.:*'
+const GLOW_RAMP = '.:+*'
 const EDGE_HEAVY = ':;'
 const EDGE_LIGHT = ".',`"
 const SPARKLES: RGB[] = [
@@ -123,6 +129,8 @@ export class CellGrid {
   private background: RGB
   private hue: number[] | null
   private steps: number
+  /** Extra fade for the shape being drawn; see `shape()`. */
+  private shapeFade = 0
   private config: AsciiConfig
   /** Loop time, 0..1. */
   readonly t: number
@@ -179,13 +187,26 @@ export class CellGrid {
 
   /** Blend toward the background by f (0 colour → 1 background), after the global fade. */
   private fade(r: number, g: number, b: number, f: number) {
-    const k = clamp(this.config.fade + (1 - this.config.fade) * f, 0, 1)
+    const base = this.config.fade + (1 - this.config.fade) * this.shapeFade
+    const k = clamp(base + (1 - base) * f, 0, 1)
     const [br, bg, bb] = this.background
     return pack(r + (br - r) * k, g + (bg - g) * k, b + (bb - b) * k)
   }
 
-  /** Rasterise a silhouette within `reach` (body units) of the pose. */
-  shape(p: Pose, reach: number, sample: Sampler, { light = 1, tilt = 0 } = {}) {
+  /**
+   * Rasterise a silhouette within `reach` (body units) of the pose. `light` scales
+   * brightness, `tilt` shifts the shimmer roll, `fade` (0..1) sinks it toward the background.
+   */
+  shape(p: Pose, reach: number, sample: Sampler, { light = 1, tilt = 0, fade = 0 } = {}) {
+    this.shapeFade = fade
+    try {
+      this.drawShape(p, reach, sample, light, tilt)
+    } finally {
+      this.shapeFade = 0
+    }
+  }
+
+  private drawShape(p: Pose, reach: number, sample: Sampler, light: number, tilt: number) {
     const { cols, rows, cellW, cellH, aspect, ink, t } = this
     const { shimmer, sparkle, solidity } = this.config
     const hc = Math.cos(p.heading)
@@ -248,6 +269,16 @@ export class CellGrid {
         const grain = cellW * 0.9
         const key = (hash3(Math.round((au * p.span) / grain), Math.round((av * p.span) / grain), 1) * 4294967295) >>> 0
 
+        if (solid && kind === 'glow') {
+          if (this.flag[i] === SOLID) continue
+          const lum = (0.3 * ir + 0.59 * ig + 0.11 * ib) / 255
+          const set = glyphs ?? GLOW_RAMP
+          this.flag[i] = SOFT
+          this.inkColor[i] = this.fade(ir, ig, ib, 0)
+          this.glyph[i] = glyphs ? set[(key >>> 8) % set.length] : set[clamp(Math.floor(lum * set.length), 0, set.length - 1)]
+          continue
+        }
+
         if (!solid) {
           const set = coverage >= 0.5 ? EDGE_HEAVY : EDGE_LIGHT
           this.flag[i] = SOFT
@@ -269,15 +300,25 @@ export class CellGrid {
           continue
         }
 
+        if (kind === 'lit') {
+          // Glowing: the tile carries a deep version of the colour, the glyph a bright one.
+          const set = glyphs ?? LIT_GLYPHS
+          this.fillColor[i] = this.fade(ir * 0.58, ig * 0.58, ib * 0.58, 0)
+          const lift = (v: number) => Math.min(255, v * 1.05 + 50)
+          this.inkColor[i] = roll < sparkle ? pack(...glint) : this.fade(lift(ir), lift(ig), lift(ib), 0)
+          this.glyph[i] = set[(key >>> 8) % set.length]
+          continue
+        }
+
         const fill = this.fade(ir, ig, ib, 0)
         this.fillColor[i] = fill
         const fr = fill >>> 16
         const fg = (fill >>> 8) & 255
         const fb = fill & 255
-        if (kind === 'dark') {
-          const set = glyphs ?? DARK_GLYPHS
+        if (kind === 'dark' || kind === 'body') {
+          const set = glyphs ?? (kind === 'dark' ? DARK_GLYPHS : BODY_GLYPHS)
           this.glyph[i] = set[(key >>> 8) % set.length]
-          this.inkColor[i] = pack(fr * 1.7 + 34, fg * 1.7 + 30, fb * 1.7 + 30)
+          this.inkColor[i] = kind === 'dark' ? pack(fr * 1.7 + 34, fg * 1.7 + 30, fb * 1.7 + 30) : pack(fr * 1.6 + 44, fg * 1.6 + 40, fb * 1.6 + 36)
           continue
         }
         const set = glyphs ?? this.config.ramp
@@ -295,9 +336,12 @@ export class CellGrid {
     }
   }
 
-  /** A line of angle-following glyphs from a to b, optionally ending in `tip`. Never covers tiles. */
-  line(a: Vec, b: Vec, color: RGB, tip?: string) {
-    const packed = this.fade(...this.turn(color), 0)
+  /**
+   * A line of angle-following glyphs from a to b, optionally ending in `tip`, faded
+   * toward the background by `fade` (0..1). Never covers tiles.
+   */
+  line(a: Vec, b: Vec, color: RGB, tip?: string, fade = 0) {
+    const packed = this.fade(...this.turn(color), fade)
     const glyph = lineGlyph(Math.atan2(b.y - a.y, b.x - a.x))
     const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (this.cellW * 0.5)))
     let last = -1
@@ -312,8 +356,17 @@ export class CellGrid {
     if (tip && last >= 0) this.glyph[last] = tip
   }
 
-  lineBody(p: Pose, u0: number, v0: number, u1: number, v1: number, color: RGB, tip?: string) {
-    this.line(this.toWorld(p, u0, v0), this.toWorld(p, u1, v1), color, tip)
+  lineBody(p: Pose, u0: number, v0: number, u1: number, v1: number, color: RGB, tip?: string, fade = 0) {
+    this.line(this.toWorld(p, u0, v0), this.toWorld(p, u1, v1), color, tip, fade)
+  }
+
+  /** A single bare glyph, faded by `fade` (0..1). Never covers tiles. */
+  dot(at: Vec, glyph: string, color: RGB, fade = 0) {
+    const i = this.cellIndex(at.x, at.y)
+    if (i < 0 || this.flag[i] === SOLID) return
+    this.flag[i] = SOFT
+    this.inkColor[i] = this.fade(...this.turn(color), fade)
+    this.glyph[i] = glyph
   }
 
   /** Exactly one solid cell: a tile of `fill` with `glyph` in `color`, over whatever is there. */

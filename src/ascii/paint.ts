@@ -53,13 +53,13 @@ export function paintFrame(ctx: CanvasRenderingContext2D, frame: CellFrame, styl
   ctx.textBaseline = 'middle'
   for (let i = 0; i < frame.glyphs.length; i++) {
     const glyph = frame.glyphs[i]
-    if (glyph === ' ') continue
     const x = (i % frame.cols) * cw
     const y = Math.floor(i / frame.cols) * ch
     if (frame.fill[i] >= 0) {
       ctx.fillStyle = css(frame.fill[i])
       ctx.fillRect(x + 1, y + 1, cw - 1, ch - 1)
     }
+    if (glyph === ' ') continue
     ctx.fillStyle = css(frame.ink[i])
     ctx.fillText(glyph, x + cw / 2, y + ch / 2 + 1)
   }

@@ -29,7 +29,7 @@ export interface AsciiFrames {
   style: AsciiStyle
   /** Colours as #rrggbb, indexed by `PALETTE_KEYS`. */
   palette: string[]
-  /** Per frame, the glyph colour of each cell as a palette key (' ' for empty cells). */
+  /** Per frame, the glyph colour of each cell as a palette key (' ' where the glyph is blank). */
   inks: string[]
   /** Per frame, the tile colour of each cell as a palette key (' ' for no tile). */
   fills: string[]
@@ -58,8 +58,7 @@ export function encodeFrames(name: string, config: AsciiConfig, frames: CellFram
     const colors = new Set<number>()
     for (const f of frames) {
       f.glyphs.forEach((g, i) => {
-        if (g === ' ') return
-        colors.add(quantize(f.ink[i], step))
+        if (g !== ' ') colors.add(quantize(f.ink[i], step))
         if (f.fill[i] >= 0) colors.add(quantize(f.fill[i], step))
       })
     }
@@ -84,7 +83,7 @@ export function encodeFrames(name: string, config: AsciiConfig, frames: CellFram
     style: styleOf(config),
     palette: palette.map(hex),
     inks: frames.map((f) => f.glyphs.map((g, i) => (g === ' ' ? ' ' : key(f.ink[i]))).join('')),
-    fills: frames.map((f) => f.glyphs.map((g, i) => (g === ' ' || f.fill[i] < 0 ? ' ' : key(f.fill[i]))).join('')),
+    fills: frames.map((f) => f.fill.map((c) => (c < 0 ? ' ' : key(c))).join('')),
   }
 }
 

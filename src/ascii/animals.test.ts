@@ -14,6 +14,7 @@ import { decodeFrame, encodeFrames } from './format.ts'
 import { frameText } from './grid.ts'
 
 const animals = Object.keys(ANIMALS) as AnimalId[]
+const base = (animal: AnimalId) => ({ ...DEFAULT_CONFIG, ...ANIMALS[animal].defaults, animal })
 
 /** A handful of frames across the loop; the full loop is too slow for a sweep. */
 function sampleFrames(config: AsciiConfig) {
@@ -28,7 +29,7 @@ function expectSaneRender(config: AsciiConfig) {
     expect(frameText(frame).split('\n')).toHaveLength(config.rows)
   }
   // The animal shows up somewhere in the loop without flooding the canvas.
-  const coverage = frames.map((f) => f.glyphs.filter((g) => g !== ' ').length / f.glyphs.length)
+  const coverage = frames.map((f) => f.glyphs.filter((g, i) => g !== ' ' || f.fill[i] >= 0).length / f.glyphs.length)
   expect(Math.max(...coverage)).toBeGreaterThan(0)
   expect(Math.max(...coverage)).toBeLessThan(0.8)
 }
@@ -39,14 +40,14 @@ describe('ascii animals', () => {
       for (const spec of NUMERIC_SPECS) {
         it(`renders at both ends of ${spec.key}`, () => {
           for (const value of [spec.min, spec.max]) {
-            expectSaneRender(normalizeConfig({ ...DEFAULT_CONFIG, animal, [spec.key]: value }))
+            expectSaneRender(normalizeConfig({ ...base(animal), [spec.key]: value }))
           }
         })
       }
 
       for (const path of SWIM_PATHS) {
         it(`renders and loops seamlessly on the ${path} path`, () => {
-          const config = normalizeConfig({ ...DEFAULT_CONFIG, animal, path, drift: 0.3, laps: 2, waveCycles: 3, flapSpeed: 3 })
+          const config = normalizeConfig({ ...base(animal), path, drift: 0.3, laps: 2, waveCycles: 3, flapSpeed: 3 })
           expectSaneRender(config)
           expect(renderFrame(config, config.frameCount)).toEqual(renderFrame(config, 0))
         })
@@ -54,7 +55,7 @@ describe('ascii animals', () => {
 
       for (const theme of THEMES) {
         it(`renders on the ${theme} theme`, () => {
-          expectSaneRender(normalizeConfig({ ...DEFAULT_CONFIG, animal, theme }))
+          expectSaneRender(normalizeConfig({ ...base(animal), theme }))
         })
       }
     })
@@ -68,7 +69,7 @@ describe('ascii animals', () => {
 
   it('moves between frames', () => {
     for (const animal of animals) {
-      const config = normalizeConfig({ ...DEFAULT_CONFIG, animal })
+      const config = normalizeConfig(base(animal))
       expect(frameText(renderFrame(config, 3))).not.toBe(frameText(renderFrame(config, 0)))
     }
   })
@@ -80,7 +81,7 @@ describe('ascii animals', () => {
     frames.forEach((frame, i) => {
       const decoded = decodeFrame(data, i)
       expect(decoded.glyphs).toEqual(frame.glyphs)
-      expect(decoded.fill.map((c) => c < 0)).toEqual(frame.fill.map((c, j) => c < 0 || frame.glyphs[j] === ' '))
+      expect(decoded.fill.map((c) => c < 0)).toEqual(frame.fill.map((c) => c < 0))
       for (let j = 0; j < frame.glyphs.length; j++) {
         if (frame.glyphs[j] === ' ') continue
         for (const shift of [16, 8, 0]) {
