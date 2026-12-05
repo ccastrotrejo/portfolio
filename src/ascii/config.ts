@@ -5,22 +5,35 @@
 
 export type AnimalId = 'koi' | 'bird'
 export type SwimPath = 'still' | 'circle' | 'figure8' | 'pass'
+export type Theme = 'dark' | 'light'
+export type KoiVariety = 'kohaku' | 'sanke' | 'showa' | 'ogon' | 'chagoi'
 
 export interface AsciiConfig {
   animal: AnimalId
+  variety: KoiVariety
   cols: number
   rows: number
-  /** Glyphs from empty to dense; index 0 is the background. */
-  ramp: string
+  /** Cell width in CSS px. */
+  cellWidth: number
+  /** Cell height over width; with cellWidth this sets the shipped size and proportions. */
+  cellAspect: number
+  /** Glyph size as a fraction of cell height. */
+  glyphScale: number
   fontFamily: string
-  fontSize: number
-  lineHeight: number
-  /** Monospace advance width in em; measured in the lab, drives cell aspect. */
-  charWidth: number
+  theme: Theme
+  /** Background grid line strength. */
+  grid: number
+  hueShift: number
+  shimmer: number
+  sparkle: number
+  /** Fades the whole animal toward the background. */
+  fade: number
+  /** Share of a cell's samples that must hit for it to become a solid tile. */
+  solidity: number
+  /** Skin texture glyphs, sparse (bright skin) to dense (shadow). */
+  ramp: string
   fps: number
   frameCount: number
-  invert: boolean
-  threshold: number
   bodyLength: number
   bodyWidth: number
   taper: number
@@ -52,7 +65,7 @@ export interface NumericSpec {
   hint?: string
 }
 
-export const DEFAULT_RAMP = ' .:-=+*#%@'
+export const DEFAULT_RAMP = '.:;+=*%#'
 
 export const FONT_FAMILIES = [
   'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
@@ -63,36 +76,44 @@ export const FONT_FAMILIES = [
 ]
 
 export const SWIM_PATHS: SwimPath[] = ['still', 'circle', 'figure8', 'pass']
+export const THEMES: Theme[] = ['dark', 'light']
+export const KOI_VARIETIES: KoiVariety[] = ['kohaku', 'sanke', 'showa', 'ogon', 'chagoi']
 
 export const DEFAULT_CONFIG: AsciiConfig = {
   animal: 'koi',
-  cols: 80,
-  rows: 24,
-  ramp: DEFAULT_RAMP,
+  variety: 'kohaku',
+  cols: 64,
+  rows: 28,
+  cellWidth: 10,
+  cellAspect: 1.45,
+  glyphScale: 0.74,
   fontFamily: FONT_FAMILIES[0],
-  fontSize: 12,
-  lineHeight: 1.2,
-  charWidth: 0.6,
+  theme: 'dark',
+  grid: 1,
+  hueShift: 0,
+  shimmer: 0.3,
+  sparkle: 0.08,
+  fade: 0,
+  solidity: 0.6,
+  ramp: DEFAULT_RAMP,
   fps: 12,
   frameCount: 24,
-  invert: false,
-  threshold: 0.08,
   bodyLength: 0.8,
-  bodyWidth: 0.2,
-  taper: 0.8,
-  tailSize: 0.25,
-  finSize: 0.14,
-  waveAmplitude: 0.08,
+  bodyWidth: 1,
+  taper: 0.76,
+  tailSize: 1,
+  finSize: 1,
+  waveAmplitude: 0.06,
   waveCycles: 1,
-  wavelength: 1,
+  wavelength: 1.4,
   path: 'still',
   drift: 0.15,
   laps: 1,
   heading: 0,
   wingSpan: 1,
-  flapAmplitude: 40,
+  flapAmplitude: 0.78,
   flapSpeed: 2,
-  glide: 0.2,
+  glide: 0.3,
 }
 
 const spec = (
@@ -109,32 +130,40 @@ export const SPEC_GROUPS = {
   layout: [
     spec('cols', 'Columns', 16, 160, 1),
     spec('rows', 'Rows', 8, 64, 1),
-    spec('fontSize', 'Font size', 6, 28, 1, 'px'),
-    spec('lineHeight', 'Line height', 0.8, 2, 0.05),
+    spec('cellWidth', 'Cell width', 4, 24, 1, 'px'),
+    spec('cellAspect', 'Cell aspect', 1, 2.2, 0.05, 'height ÷ width'),
+    spec('glyphScale', 'Glyph size', 0.5, 1, 0.01, '× cell height'),
+  ],
+  look: [
+    spec('grid', 'Grid', 0, 3, 0.05, 'line strength'),
+    spec('hueShift', 'Hue shift', -180, 180, 1, 'deg'),
+    spec('shimmer', 'Shimmer', 0, 1, 0.01, 'iridescent roll'),
+    spec('sparkle', 'Sparkle', 0, 0.5, 0.01, 'white glints'),
+    spec('fade', 'Fade', 0, 0.8, 0.01, 'toward background'),
+    spec('solidity', 'Solidity', 0.2, 1, 0.2, 'coverage for a solid tile'),
   ],
   timing: [
     spec('fps', 'FPS', 2, 60, 1),
     spec('frameCount', 'Frames', 4, 120, 1, 'seamless loop length'),
   ],
-  tone: [spec('threshold', 'Threshold', 0, 0.6, 0.01, 'density below → blank')],
   path: [
     spec('drift', 'Drift', 0, 0.4, 0.01, 'path size'),
     spec('laps', 'Laps', 1, 3, 1, 'path cycles per loop'),
     spec('heading', 'Heading', -180, 180, 1, 'deg, still path only'),
   ],
   animal: [
-    spec('bodyLength', 'Body length', 0.3, 2, 0.01, '× canvas height'),
-    spec('bodyWidth', 'Body width', 0.05, 0.5, 0.01, '× canvas height'),
-    spec('taper', 'Taper', 0, 0.95, 0.01),
-    spec('tailSize', 'Tail size', 0, 0.6, 0.01),
-    spec('finSize', 'Fin size', 0, 0.4, 0.01),
-    spec('waveAmplitude', 'Wave amplitude', 0, 0.3, 0.005),
+    spec('bodyLength', 'Body length', 0.3, 1.6, 0.01, '× canvas height'),
+    spec('bodyWidth', 'Body width', 0.5, 2, 0.01, '× natural'),
+    spec('taper', 'Taper', 0, 1, 0.01, 'tail narrowing'),
+    spec('tailSize', 'Tail size', 0, 2, 0.01, '× natural'),
+    spec('finSize', 'Fin size', 0, 2.5, 0.01, '× natural'),
+    spec('waveAmplitude', 'Wave amplitude', 0, 0.15, 0.005, '× body length'),
     spec('waveCycles', 'Wave frequency', 1, 6, 1, 'beats per loop'),
-    spec('wavelength', 'Wavelength', 0.3, 3, 0.05, '× body length'),
-    spec('wingSpan', 'Wing span', 0.2, 2, 0.01, 'tip to tip'),
-    spec('flapAmplitude', 'Flap amplitude', 0, 80, 1, 'deg'),
-    spec('flapSpeed', 'Flap speed', 1, 8, 1, 'flaps per loop'),
-    spec('glide', 'Glide', 0, 0.8, 0.01, 'share of each flap held'),
+    spec('wavelength', 'Wavelength', 0.4, 3, 0.05, '× body length'),
+    spec('wingSpan', 'Wing span', 0.4, 1.8, 0.01, '× natural'),
+    spec('flapAmplitude', 'Flap amplitude', 0, 0.8, 0.01, 'how far wings fold'),
+    spec('flapSpeed', 'Flap speed', 1, 8, 1, 'beats per loop'),
+    spec('glide', 'Glide', 0, 0.8, 0.01, 'share of each beat held open'),
   ],
 } satisfies Record<string, NumericSpec[]>
 
@@ -150,34 +179,35 @@ export function getSpec(key: NumericKey): NumericSpec {
   return found
 }
 
+function oneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
+  return options.includes(value as T) ? (value as T) : fallback
+}
+
 /**
- * Clamps every numeric value into its declared bounds, snaps whole-step values, and
- * fills missing keys from defaults. Applied to loaded configs and before rendering.
+ * Clamps every numeric value into its declared bounds, snaps to whole steps where the
+ * step is whole, and fills missing or unknown keys from defaults. Applied to loaded
+ * configs and before rendering.
  */
 export function normalizeConfig(input: Partial<AsciiConfig>): AsciiConfig {
-  const config: AsciiConfig = { ...DEFAULT_CONFIG, ...input }
+  const config = { ...DEFAULT_CONFIG }
   for (const { key, min, max, step } of NUMERIC_SPECS) {
-    const raw = Number(config[key])
-    const value = Number.isFinite(raw) ? raw : DEFAULT_CONFIG[key]
+    const raw = Number(input[key])
+    const value = input[key] !== undefined && Number.isFinite(raw) ? raw : DEFAULT_CONFIG[key]
     const clamped = Math.min(max, Math.max(min, value))
     config[key] = Number.isInteger(step) ? Math.round(clamped) : clamped
   }
-  if (!(Number.isFinite(config.charWidth) && config.charWidth > 0.2 && config.charWidth < 2)) {
-    config.charWidth = DEFAULT_CONFIG.charWidth
-  }
-  if (config.animal !== 'koi' && config.animal !== 'bird') config.animal = DEFAULT_CONFIG.animal
-  if (!SWIM_PATHS.includes(config.path)) config.path = DEFAULT_CONFIG.path
-  if (typeof config.fontFamily !== 'string' || !config.fontFamily) {
-    config.fontFamily = DEFAULT_CONFIG.fontFamily
-  }
-  config.ramp = sanitizeRamp(config.ramp)
-  config.invert = Boolean(config.invert)
+  config.animal = oneOf(input.animal, ['koi', 'bird'], DEFAULT_CONFIG.animal)
+  config.variety = oneOf(input.variety, KOI_VARIETIES, DEFAULT_CONFIG.variety)
+  config.path = oneOf(input.path, SWIM_PATHS, DEFAULT_CONFIG.path)
+  config.theme = oneOf(input.theme, THEMES, DEFAULT_CONFIG.theme)
+  config.fontFamily = typeof input.fontFamily === 'string' && input.fontFamily ? input.fontFamily : DEFAULT_CONFIG.fontFamily
+  config.ramp = sanitizeRamp(input.ramp)
   return config
 }
 
-/** A ramp needs at least two distinct glyphs and no line breaks; otherwise use the default. */
+/** A ramp needs at least two distinct glyphs and no whitespace; otherwise use the default. */
 export function sanitizeRamp(ramp: unknown): string {
   if (typeof ramp !== 'string') return DEFAULT_RAMP
-  const clean = ramp.replace(/[\r\n\t]/g, '')
+  const clean = ramp.replace(/\s/g, '')
   return new Set(clean).size >= 2 ? clean : DEFAULT_RAMP
 }

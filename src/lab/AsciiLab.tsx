@@ -3,13 +3,15 @@
  * preview at its shipping size; Save writes frames + config into src/ascii via the
  * dev-server middleware in scripts/asciiLabPlugin.ts.
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ANIMALS, renderFrame, renderFrames } from '../ascii/animals.ts'
 import {
   DEFAULT_CONFIG,
   FONT_FAMILIES,
+  KOI_VARIETIES,
   SPEC_GROUPS,
   SWIM_PATHS,
+  THEMES,
   getSpec,
   normalizeConfig,
   sanitizeRamp,
@@ -18,17 +20,11 @@ import {
   type NumericKey,
   type NumericSpec,
 } from '../ascii/config.ts'
+import { encodeFrames, styleOf } from '../ascii/format.ts'
+import { canvasSize, paintFrame } from '../ascii/paint.ts'
 
 const API = '/__ascii-lab'
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
-
-/** Monospace advance width in em for a font stack, so cell aspect matches the browser. */
-function measureCharWidth(fontFamily: string): number {
-  const ctx = document.createElement('canvas').getContext('2d')
-  if (!ctx) return DEFAULT_CONFIG.charWidth
-  ctx.font = `100px ${fontFamily}`
-  return ctx.measureText('M'.repeat(10)).width / 1000
-}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API}${path}`, init)
@@ -81,8 +77,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export function AsciiLab() {
   const [draft, setDraft] = useState<AsciiConfig>(DEFAULT_CONFIG)
-  const charWidth = useMemo(() => measureCharWidth(draft.fontFamily), [draft.fontFamily])
-  const config = useMemo(() => normalizeConfig({ ...draft, charWidth }), [draft, charWidth])
+  const config = useMemo(() => normalizeConfig(draft), [draft])
+  const canvasRef = useRef<HTMLCanvasElement>(null)
   const [frame, setFrame] = useState(0)
   const [playing, setPlaying] = useState(true)
   const [name, setName] = useState('koi')
@@ -110,7 +106,18 @@ export function AsciiLab() {
   }, [])
 
   const current = frame % config.frameCount
-  const text = useMemo(() => renderFrame(config, current), [config, current])
+  const style = useMemo(() => styleOf(config), [config])
+  const size = canvasSize(style, config.cols, config.rows)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx) return
+    const dpr = window.devicePixelRatio || 1
+    canvas.width = Math.round(size.width * dpr)
+    canvas.height = Math.round(size.height * dpr)
+    paintFrame(ctx, renderFrame(config, current), style, dpr)
+  }, [config, current, style, size.width, size.height])
 
   const save = async () => {
     if (!NAME.test(name)) {
@@ -123,7 +130,7 @@ export function AsciiLab() {
       const { paths } = await request<{ paths: string[] }>('/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, fps: config.fps, cols: config.cols, rows: config.rows, frames, config }),
+        body: JSON.stringify({ name, data: encodeFrames(name, config, frames), config }),
       })
       setWrittenPaths(paths)
       setStatus(`Saved ${frames.length} frames.`)
@@ -153,7 +160,24 @@ export function AsciiLab() {
   const numeric = (key: NumericKey) => (
     <NumberControl key={key} spec={getSpec(key)} value={draft[key]} onChange={(value) => update(key, value)} />
   )
-  const rampFallback = sanitizeRamp(draft.ramp) !== draft.ramp.replace(/[\r\n\t]/g, '')
+  const rampFallback = sanitizeRamp(draft.ramp) !== draft.ramp.replace(/\s/g, '')
+  const select = <K extends 'variety' | 'path' | 'theme' | 'fontFamily'>(
+    key: K,
+    label: string,
+    options: readonly string[],
+    format: (option: string) => string = (option) => option,
+  ) => (
+    <div className="lab-control">
+      <label htmlFor={`ctl-${key}`}>{label}</label>
+      <select id={`ctl-${key}`} value={config[key]} onChange={(e) => update(key, e.target.value as AsciiConfig[K])}>
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {format(option)}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
 
   return (
     <div className="lab">
@@ -175,20 +199,12 @@ export function AsciiLab() {
               ))}
             </select>
           </div>
+          {config.animal === 'koi' && select('variety', 'Variety', KOI_VARIETIES)}
           {ANIMALS[config.animal].controls.map(numeric)}
         </Section>
 
         <Section title="Path">
-          <div className="lab-control">
-            <label htmlFor="ctl-path">Swim path</label>
-            <select id="ctl-path" value={config.path} onChange={(e) => update('path', e.target.value as AsciiConfig['path'])}>
-              {SWIM_PATHS.map((path) => (
-                <option key={path} value={path}>
-                  {path}
-                </option>
-              ))}
-            </select>
-          </div>
+          {select('path', 'Path', SWIM_PATHS)}
           {SPEC_GROUPS.path.map(({ key }) => numeric(key))}
         </Section>
 
@@ -196,22 +212,15 @@ export function AsciiLab() {
 
         <Section title="Grid & type">
           {SPEC_GROUPS.layout.map(({ key }) => numeric(key))}
-          <div className="lab-control">
-            <label htmlFor="ctl-font">Font</label>
-            <select id="ctl-font" value={config.fontFamily} onChange={(e) => update('fontFamily', e.target.value)}>
-              {FONT_FAMILIES.map((family) => (
-                <option key={family} value={family}>
-                  {family.split(',')[0].replaceAll('"', '')}
-                </option>
-              ))}
-            </select>
-          </div>
+          {select('fontFamily', 'Font', FONT_FAMILIES, (family) => family.split(',')[0].replaceAll('"', ''))}
         </Section>
 
-        <Section title="Tone">
+        <Section title="Look">
+          {select('theme', 'Theme', THEMES)}
+          {SPEC_GROUPS.look.map(({ key }) => numeric(key))}
           <div className="lab-control">
             <label htmlFor="ctl-ramp">
-              Ramp <span className="lab-hint">empty → dense</span>
+              Skin glyphs <span className="lab-hint">bright skin → shadow</span>
             </label>
             <input
               id="ctl-ramp"
@@ -222,11 +231,6 @@ export function AsciiLab() {
             />
             {rampFallback && <p className="lab-warning">Needs 2+ distinct glyphs; using the default ramp.</p>}
           </div>
-          {SPEC_GROUPS.tone.map(({ key }) => numeric(key))}
-          <label className="lab-check">
-            <input type="checkbox" checked={config.invert} onChange={(e) => update('invert', e.target.checked)} />
-            Invert
-          </label>
         </Section>
 
         <Section title="Save & load">
@@ -287,15 +291,10 @@ export function AsciiLab() {
           />
           <span className="lab-readout">
             frame {current + 1}/{config.frameCount} · {(config.frameCount / config.fps).toFixed(2)}s loop ·{' '}
-            {config.cols}×{config.rows}
+            {config.cols}×{config.rows} cells · {size.width}×{size.height}px
           </span>
         </div>
-        <pre
-          className="lab-preview"
-          style={{ fontFamily: config.fontFamily, fontSize: config.fontSize, lineHeight: config.lineHeight }}
-        >
-          {text}
-        </pre>
+        <canvas ref={canvasRef} className="lab-preview" style={{ width: size.width, height: size.height }} />
       </main>
     </div>
   )

@@ -35,24 +35,23 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 
 interface SaveBody {
   name: string
-  fps: number
-  cols: number
-  rows: number
-  frames: string[]
+  /** The frames file contents (see src/ascii/format.ts). */
+  data: Record<string, unknown>
   config: Record<string, unknown>
 }
 
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+
 function isSaveBody(body: unknown): body is SaveBody {
-  if (typeof body !== 'object' || body === null) return false
-  const b = body as Record<string, unknown>
+  if (!isObject(body) || !isValidName(body.name) || !isObject(body.data) || !isObject(body.config)) return false
+  const { data } = body
+  const strings = (value: unknown) => Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === 'string')
   return (
-    isValidName(b.name) &&
-    [b.fps, b.cols, b.rows].every((n) => typeof n === 'number' && Number.isFinite(n) && n > 0) &&
-    Array.isArray(b.frames) &&
-    b.frames.length > 0 &&
-    b.frames.every((frame) => typeof frame === 'string') &&
-    typeof b.config === 'object' &&
-    b.config !== null
+    data.name === body.name &&
+    [data.fps, data.cols, data.rows].every((n) => typeof n === 'number' && Number.isFinite(n) && n > 0) &&
+    strings(data.frames) &&
+    strings(data.inks) &&
+    strings(data.fills)
   )
 }
 
@@ -84,11 +83,11 @@ export function asciiLabPlugin(): Plugin {
           if (req.method === 'POST' && url.pathname === '/save') {
             const body = await readJson(req)
             if (!isSaveBody(body)) return send(res, 400, { error: 'invalid save payload' })
-            const { name, fps, cols, rows, frames, config } = body
+            const { name, data, config } = body
             await mkdir(dir, { recursive: true })
             const framesPath = join(dir, `${name}.json`)
             const configPath = join(dir, `${name}.config.json`)
-            await writeFile(framesPath, `${JSON.stringify({ name, fps, cols, rows, frames }, null, 2)}\n`)
+            await writeFile(framesPath, `${JSON.stringify(data, null, 2)}\n`)
             await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`)
             return send(res, 200, { paths: [framesPath, configPath].map((p) => relative(root, p)) })
           }

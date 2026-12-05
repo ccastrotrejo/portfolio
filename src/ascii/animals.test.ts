@@ -1,33 +1,34 @@
 import { describe, expect, it } from 'vitest'
 import { ANIMALS, renderFrame } from './animals.ts'
-import { DEFAULT_CONFIG, NUMERIC_SPECS, SWIM_PATHS, normalizeConfig, type AnimalId, type AsciiConfig } from './config.ts'
+import {
+  DEFAULT_CONFIG,
+  KOI_VARIETIES,
+  NUMERIC_SPECS,
+  SWIM_PATHS,
+  THEMES,
+  normalizeConfig,
+  type AnimalId,
+  type AsciiConfig,
+} from './config.ts'
+import { decodeFrame, encodeFrames } from './format.ts'
+import { frameText } from './grid.ts'
 
 const animals = Object.keys(ANIMALS) as AnimalId[]
 
-/** Renders a handful of frames across the loop; the full loop is too slow for a sweep. */
-function sampleFrames(config: AsciiConfig): string[] {
+/** A handful of frames across the loop; the full loop is too slow for a sweep. */
+function sampleFrames(config: AsciiConfig) {
   const n = config.frameCount
   return [0, Math.floor(n / 4), Math.floor(n / 2), Math.floor((3 * n) / 4)].map((i) => renderFrame(config, i))
 }
 
 function expectSaneRender(config: AsciiConfig) {
   const frames = sampleFrames(config)
-  const glyphs = new Set(config.ramp)
   for (const frame of frames) {
-    const lines = frame.split('\n')
-    expect(lines).toHaveLength(config.rows)
-    for (const line of lines) {
-      expect(Array.from(line)).toHaveLength(config.cols)
-      for (const glyph of line) expect(glyphs.has(glyph)).toBe(true)
-    }
+    expect(frame.glyphs).toHaveLength(config.cols * config.rows)
+    expect(frameText(frame).split('\n')).toHaveLength(config.rows)
   }
   // The animal shows up somewhere in the loop without flooding the canvas.
-  const ramp = Array.from(config.ramp)
-  const background = config.invert ? ramp[ramp.length - 1] : ramp[0]
-  const coverage = frames.map((frame) => {
-    const cells = Array.from(frame.replaceAll('\n', ''))
-    return cells.filter((glyph) => glyph !== background).length / cells.length
-  })
+  const coverage = frames.map((f) => f.glyphs.filter((g) => g !== ' ').length / f.glyphs.length)
   expect(Math.max(...coverage)).toBeGreaterThan(0)
   expect(Math.max(...coverage)).toBeLessThan(0.8)
 }
@@ -47,21 +48,46 @@ describe('ascii animals', () => {
         it(`renders and loops seamlessly on the ${path} path`, () => {
           const config = normalizeConfig({ ...DEFAULT_CONFIG, animal, path, drift: 0.3, laps: 2, waveCycles: 3, flapSpeed: 3 })
           expectSaneRender(config)
-          expect(renderFrame(config, config.frameCount)).toBe(renderFrame(config, 0))
+          expect(renderFrame(config, config.frameCount)).toEqual(renderFrame(config, 0))
         })
       }
 
-      it('renders inverted', () => {
-        expectSaneRender(normalizeConfig({ ...DEFAULT_CONFIG, animal, invert: true }))
-      })
+      for (const theme of THEMES) {
+        it(`renders on the ${theme} theme`, () => {
+          expectSaneRender(normalizeConfig({ ...DEFAULT_CONFIG, animal, theme }))
+        })
+      }
+    })
+  }
+
+  for (const variety of KOI_VARIETIES) {
+    it(`renders a ${variety} koi`, () => {
+      expectSaneRender(normalizeConfig({ ...DEFAULT_CONFIG, animal: 'koi', variety }))
     })
   }
 
   it('moves between frames', () => {
     for (const animal of animals) {
       const config = normalizeConfig({ ...DEFAULT_CONFIG, animal })
-      expect(renderFrame(config, 3)).not.toBe(renderFrame(config, 0))
+      expect(frameText(renderFrame(config, 3))).not.toBe(frameText(renderFrame(config, 0)))
     }
+  })
+
+  it('round-trips frames through the saved format', () => {
+    const config = normalizeConfig({ ...DEFAULT_CONFIG, variety: 'showa' })
+    const frames = [renderFrame(config, 0), renderFrame(config, 5)]
+    const data = JSON.parse(JSON.stringify(encodeFrames('koi', config, frames)))
+    frames.forEach((frame, i) => {
+      const decoded = decodeFrame(data, i)
+      expect(decoded.glyphs).toEqual(frame.glyphs)
+      expect(decoded.fill.map((c) => c < 0)).toEqual(frame.fill.map((c, j) => c < 0 || frame.glyphs[j] === ' '))
+      for (let j = 0; j < frame.glyphs.length; j++) {
+        if (frame.glyphs[j] === ' ') continue
+        for (const shift of [16, 8, 0]) {
+          expect(Math.abs(((decoded.ink[j] >> shift) & 255) - ((frame.ink[j] >> shift) & 255))).toBeLessThanOrEqual(16)
+        }
+      }
+    })
   })
 
   it('clamps out-of-range and malformed values from loaded configs', () => {
