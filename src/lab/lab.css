@@ -1,0 +1,144 @@
+:root {
+  color-scheme: light dark;
+  --lab-bg: oklch(99% 0 0);
+  --lab-panel: oklch(96% 0 0);
+  --lab-text: oklch(18% 0 0);
+  --lab-muted: oklch(48% 0 0);
+  --lab-line: oklch(88% 0 0);
+  --lab-warn: oklch(52% 0.16 45);
+  font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--lab-text);
+  background: var(--lab-bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --lab-bg: oklch(14% 0 0);
+    --lab-panel: oklch(18% 0 0);
+    --lab-text: oklch(95% 0 0);
+    --lab-muted: oklch(68% 0 0);
+    --lab-line: oklch(28% 0 0);
+    --lab-warn: oklch(78% 0.14 70);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.lab {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  min-height: 100vh;
+}
+
+.lab-panel {
+  height: 100vh;
+  overflow-y: auto;
+  padding: 16px;
+  background: var(--lab-panel);
+  border-right: 1px solid var(--lab-line);
+}
+
+.lab-panel h1 {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+
+.lab-section {
+  margin: 0 0 12px;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--lab-line);
+  border-radius: 6px;
+}
+
+.lab-section legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.lab-control {
+  display: grid;
+  grid-template-columns: 1fr 64px;
+  gap: 2px 8px;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.lab-control label {
+  grid-column: 1 / -1;
+}
+
+.lab-control select,
+.lab-control .lab-ramp {
+  grid-column: 1 / -1;
+}
+
+.lab-control input[type='number'] {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-hint {
+  color: var(--lab-muted);
+}
+
+.lab-ramp {
+  font-family: ui-monospace, Menlo, monospace;
+}
+
+.lab-check {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.lab-warning {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--lab-warn);
+}
+
+.lab-status {
+  min-height: 1.4em;
+  margin: 8px 0 0;
+  color: var(--lab-muted);
+}
+
+.lab-paths {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+
+.lab-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: flex-start;
+  padding: 24px;
+  overflow: auto;
+}
+
+.lab-transport {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.lab-readout {
+  color: var(--lab-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-preview {
+  margin: 0;
+  outline: 1px dashed var(--lab-line);
+  outline-offset: 0;
+}

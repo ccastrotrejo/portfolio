@@ -15,3 +15,7 @@ bun run build    # type-check, build, and prerender the page to static HTML
 bun run lint     # lint with oxlint
 bun run test     # run the Vitest suite
 ```
+
+## ASCII animals lab
+
+A dev-only tool for dialing in ASCII animal loops. Run `bun run dev` and open `/lab/ascii-animals.html`. Each animal is a parametric model (`src/ascii/models/`) rasterized into glyphs; every control re-renders live. **Save** writes `src/ascii/<name>.json` (frames + fps) and `src/ascii/<name>.config.json` (control state); **Load** reopens a saved config. Play a saved loop with `AsciiAnimation` from `src/ascii/AsciiAnimation.tsx`. The lab page and its save endpoint never ship in the build.
