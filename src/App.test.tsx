@@ -1,13 +1,9 @@
 import { render, screen, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { App } from './App.tsx'
 import { person, projects, work } from './content.tsx'
 
 describe('App', () => {
-  beforeEach(() => {
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query }))
-  })
-
   it('introduces Carlos', () => {
     render(<App />)
     expect(screen.getByRole('heading', { level: 1, name: person.name })).toBeTruthy()
@@ -19,11 +15,19 @@ describe('App', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(work.length)
   })
 
-  it('opens every project in a new tab without leaking the opener', () => {
+  it('links from the introduction to the Building heading', () => {
     render(<App />)
+    const jump = screen.getByRole('link', { name: 'Projects' })
+    const heading = screen.getByRole('heading', { name: 'Building' })
+    expect(jump.getAttribute('href')).toBe(`#${heading.id}`)
+  })
+
+  it('lists every project in Building and opens them without leaking the opener', () => {
+    render(<App />)
+    const building = screen.getByRole('region', { name: 'Building' })
     for (const project of projects) {
       // The title alone is the link, and screen readers hear that it opens a new tab.
-      const link = screen.getByRole('link', {
+      const link = within(building).getByRole('link', {
         name: new RegExp(`^${project.name}\\s?\\(opens in new tab\\)$`),
       })
       expect(link.getAttribute('href')).toBe(project.href)
