@@ -2,7 +2,7 @@
 
 My personal site: one page with a bio, work history, and side projects on a dotted-notebook background.
 
-Page copy lives in `src/content.tsx`. The dot grid and cursor spotlight are tuned with CSS variables (`--dot-*`, `--spot-*`) in `src/index.css`.
+Page copy lives in `src/content.tsx`. The static dot grid is tuned with `--dot-*` CSS variables in `src/index.css`.
 
 Built with React, TypeScript, and Vite. Uses [Bun](https://bun.sh) as the package manager and script runner.
 

@@ -8,18 +8,26 @@ export function App() {
     <div className="site">
       <DotField />
       <main className="site__page">
-        <header className="site__header">
-          <h1 className="site__name">{person.name}</h1>
-          <p className="site__meta">
-            {person.role} · {person.location}
+        <header className="site__intro">
+          <div className="site__header">
+            <h1 className="site__name">{person.name}</h1>
+            <p className="site__meta">
+              {person.role} · {person.location}
+            </p>
+          </div>
+
+          <section className="site__bio" aria-label="About">
+            {bio.map((p, i) => (
+              <p key={i}>{p}</p>
+            ))}
+          </section>
+
+          <p className="site__jump">
+            <a href="#building">
+              Projects <span aria-hidden="true">↓</span>
+            </a>
           </p>
         </header>
-
-        <section className="site__bio" aria-label="About">
-          {bio.map((p, i) => (
-            <p key={i}>{p}</p>
-          ))}
-        </section>
 
         <section aria-labelledby="work">
           <h2 id="work" className="site__heading">
@@ -41,12 +49,12 @@ export function App() {
         </section>
 
         <section aria-labelledby="building">
-          <h2 id="building" className="site__heading">
+          <h2 id="building" className="site__heading" tabIndex={-1}>
             Building
           </h2>
-          <ul className="site__list site__list--links">
+          <ul className="site__list">
             {projects.map((p) => (
-              <li key={p.name} className="site__row site__row--link">
+              <li key={p.name} className="site__row site__row--project">
                 <div>
                   <p className="site__row-title">
                     <ExternalLink className="site__row-link" href={p.href}>
